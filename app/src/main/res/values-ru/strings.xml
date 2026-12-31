@@ -357,4 +357,15 @@
     <string name="aurora_speed_now">Скорость сейчас</string>
     <!-- Aurora Glass: the redesign's own words (the header caption, the speed card). -->
     <string name="aurora_mbit">Мбит/с</string>
+    <!-- Aurora Glass: слова самого редизайна (колонка серверов, колонки настроек). -->
+    <string name="aurora_servers_empty_hint">Список приходит от работающего ядра — подключите VPN и выбирайте сервер здесь.</string>
+    <string name="aurora_now_selected">Сейчас выбран</string>
+    <string name="aurora_test_all_hint">Проверяет задержку каждого сервера через туннель.</string>
+    <string name="aurora_in_this_key">В этом ключе</string>
+    <plurals name="aurora_servers">
+        <item quantity="one">%d сервер</item>
+        <item quantity="few">%d сервера</item>
+        <item quantity="many">%d серверов</item>
+        <item quantity="other">%d сервера</item>
+    </plurals>
 </resources>

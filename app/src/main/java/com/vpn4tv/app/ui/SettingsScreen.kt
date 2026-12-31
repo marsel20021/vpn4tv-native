@@ -36,6 +36,7 @@ import com.vpn4tv.app.database.Settings
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import com.vpn4tv.app.ui.theme.Aurora
 import androidx.tv.material3.Icon as TvIcon
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import androidx.tv.material3.Text as TvText
@@ -111,18 +112,10 @@ fun SettingsScreen(
     }
 
     ScreenScaffold(title = stringResource(R.string.title_settings), onBack = onBack, collapsingTopBar = true) { padding ->
-        // verticalScroll: the list is longer than one screen; on short-height
-        // TVs (Mi Box) Compose follows D-pad focus into view. Phone and
-        // tablet: a column of readable width on a wide window.
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(padding)
-                .padding(vertical = if (Device.isTv) 8.dp else 0.dp)
-                .readableWidth(ContentWidth.text),
-            verticalArrangement = Arrangement.spacedBy(if (Device.isTv) 8.dp else 0.dp),
-        ) {
+        // Aurora Glass: on TV the settings are two columns of glass groups —
+        // one long list wastes a 960 dp-wide canvas and makes the remote walk
+        // far. A phone and a tablet keep the single readable column.
+        val connection: @Composable ColumnScope.() -> Unit = {
             SettingsHeader(stringResource(R.string.settings_group_connection), first = true)
             SettingsToggle(
                 title = stringResource(R.string.setting_auto_connect),
@@ -220,10 +213,13 @@ fun SettingsScreen(
                 onCheckedChange = { fakeDns = it; Settings.fakeDns = it },
             )
 
+        }
+        // The right column of the TV layout.
+        val ownKey: @Composable ColumnScope.() -> Unit = {
             // Bring-your-own-key, tucked in Settings so the Telegram funnel
             // stays the primary path. A phone held upright pastes the key; a
             // TV, tablet or phone on its side imports over the local network.
-            SettingsHeader(stringResource(R.string.settings_group_own_key))
+            SettingsHeader(stringResource(R.string.settings_group_own_key), first = true)
             if (currentKeyImport() == KeyImport.Paste) {
                 SettingsLink(
                     title = stringResource(R.string.manual_import_title),
@@ -297,8 +293,59 @@ fun SettingsScreen(
                     external = true,
                 )
             }
+            if (Device.isTv) {
+                // About lives on Home's icon row; a row here too, where the
+                // column has the room, with the build named under it.
+                SettingsLink(
+                    title = stringResource(R.string.title_about),
+                    subtitle = null,
+                    onClick = onAbout,
+                    selected = selected == Routes.ABOUT,
+                )
+                TvText(
+                    stringResource(R.string.aurora_caption) + " · " + com.vpn4tv.app.BuildConfig.VERSION_NAME,
+                    style = TvMaterialTheme.typography.labelSmall,
+                    color = Aurora.Ink3,
+                    modifier = Modifier.padding(start = 16.dp, top = 10.dp),
+                )
+            }
+        }
+        if (Device.isTv) {
+            Row(
+                Modifier.fillMaxSize().padding(padding).padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(30.dp),
+            ) {
+                SettingsColumn(Modifier.weight(1f), content = connection)
+                SettingsColumn(Modifier.weight(1f), content = ownKey)
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(padding)
+                    .readableWidth(ContentWidth.text),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                connection()
+                ownKey()
+            }
         }
     }
+}
+
+/**
+ * One column of the TV settings: it scrolls on its own, so the remote's focus
+ * stays inside the half it is working in, and the rows inside a group are
+ * tighter than the gaps between groups.
+ */
+@Composable
+private fun SettingsColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
 }
 
 /** The per-app proxy as the Settings row shows it: off, or the mode and how many apps. */

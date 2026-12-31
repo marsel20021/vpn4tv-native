@@ -343,4 +343,13 @@
     <string name="aurora_speed_now">Speed now</string>
     <!-- Aurora Glass: the redesign's own words (the header caption, the speed card). -->
     <string name="aurora_mbit">Mbit/s</string>
+    <!-- Aurora Glass: the redesign's own words (servers rail, settings columns). -->
+    <string name="aurora_servers_empty_hint">The list comes from the running core — connect the VPN and pick a server here.</string>
+    <string name="aurora_now_selected">Now selected</string>
+    <string name="aurora_test_all_hint">Checks the delay of every server through the tunnel.</string>
+    <string name="aurora_in_this_key">In this key</string>
+    <plurals name="aurora_servers">
+        <item quantity="one">%d server</item>
+        <item quantity="other">%d servers</item>
+    </plurals>
 </resources>

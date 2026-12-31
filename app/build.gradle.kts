@@ -70,6 +70,10 @@ android {
             versionNameSuffix = "-aurora"
             resValue("string", "app_name", "VPN4TV Aurora")
         }
+        // See `uiOnly`: lets the code that fills a screen with demo data for a
+        // layout check compile away in every real build.
+        buildConfigField("boolean", "UI_ONLY", uiOnly.toString())
+
         minSdk = 23
         // Raising it to 37 (Android 17) needs, first: the ACCESS_LOCAL_NETWORK
         // runtime permission for the LAN import server and for the core's own

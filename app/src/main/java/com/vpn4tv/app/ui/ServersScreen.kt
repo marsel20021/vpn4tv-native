@@ -37,6 +37,17 @@ import com.vpn4tv.app.R
 import com.vpn4tv.app.bg.BoxService
 import com.vpn4tv.app.constant.Status
 import com.vpn4tv.app.ui.theme.LocalStateColors
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import com.vpn4tv.app.ui.theme.Aurora
+import com.vpn4tv.app.ui.theme.glass
 import com.vpn4tv.app.utils.CommandClient
 import io.nekohasekai.libbox.OutboundGroup
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +64,10 @@ import androidx.tv.material3.Text as TvText
 fun ServersScreen(onBack: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var groups by remember { mutableStateOf<List<GroupData>>(emptyList()) }
+    // -PuiOnly: a build to look at, where the core cannot run, would show an
+    // empty list and the layout could not be checked at all. Every real build
+    // has BuildConfig.UI_ONLY = false, so this is nothing but a screenshot aid.
+    var groups by remember { mutableStateOf(if (com.vpn4tv.app.BuildConfig.UI_ONLY) demoGroups() else emptyList()) }
     // The server each automatic group ("auto") is on now.
     var autoPicks by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var isTestRunning by remember { mutableStateOf(false) }
@@ -93,7 +107,7 @@ fun ServersScreen(onBack: (() -> Unit)?) {
             commandClient.connect()
         } else if (status == Status.Stopped) {
             commandClient.disconnect()
-            groups = emptyList()
+            groups = if (com.vpn4tv.app.BuildConfig.UI_ONLY) demoGroups() else emptyList()
         }
     }
     DisposableEffect(Unit) { onDispose { commandClient.disconnect() } }
@@ -138,10 +152,10 @@ fun ServersScreen(onBack: (() -> Unit)?) {
         val country = tag?.let { serverCountry(autoPicks[it] ?: it) }
         Box(Modifier.fillMaxSize()) {
             CountryBackdrop(country)
-            ServersList(onBack, groups, isTestRunning, testAll, onFocused = { focusedTag = it }, onSelect = select)
+            ServersList(onBack, groups, isTestRunning, testAll, autoPicks, onFocused = { focusedTag = it }, onSelect = select)
         }
     } else {
-        ServersList(onBack, groups, isTestRunning, testAll, onFocused = {}, onSelect = select)
+        ServersList(onBack, groups, isTestRunning, testAll, autoPicks, onFocused = {}, onSelect = select)
     }
 }
 
@@ -152,6 +166,7 @@ private fun ServersList(
     groups: List<GroupData>,
     isTestRunning: Boolean,
     testAll: () -> Unit,
+    autoPicks: Map<String, String>,
     onFocused: (String) -> Unit,
     onSelect: (GroupData, ServerItem) -> Unit,
 ) {
@@ -179,20 +194,42 @@ private fun ServersList(
     ) { padding ->
         if (groups.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                val empty = stringResource(R.string.servers_empty)
                 if (Device.isTv) {
-                    TvText(empty, style = TvMaterialTheme.typography.bodyLarge, color = TvMaterialTheme.colorScheme.onSurfaceVariant)
+                    // Nothing to list until the tunnel runs: said on a card of
+                    // its own instead of one grey line in the middle.
+                    TvPanel(containerColor = Aurora.GlassFill) {
+                        Column(
+                            Modifier.padding(horizontal = 34.dp, vertical = 28.dp).widthIn(max = 460.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            TvIcon(
+                                Icons.Default.CloudOff, null,
+                                tint = Aurora.Ink3, modifier = Modifier.size(40.dp),
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            TvText(
+                                stringResource(R.string.servers_empty),
+                                style = TvMaterialTheme.typography.titleMedium,
+                                color = Aurora.Ink, textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            TvText(
+                                stringResource(R.string.aurora_servers_empty_hint),
+                                style = TvMaterialTheme.typography.labelSmall,
+                                color = Aurora.Ink3, textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
                 } else {
-                    Text(empty, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp)
+                    Text(
+                        stringResource(R.string.servers_empty),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp,
+                    )
                 }
             }
             return@ScreenScaffold
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = if (Device.isTv) PaddingValues(vertical = 8.dp) else padding,
-            verticalArrangement = Arrangement.spacedBy(if (Device.isTv) 6.dp else 0.dp),
-        ) {
+        val rows: LazyListScope.() -> Unit = {
             groups.forEach { group ->
                 items(group.items, key = { "${group.tag}_${it.tag}" }) { server ->
                     ServerRow(
@@ -204,6 +241,141 @@ private fun ServersList(
                 }
             }
         }
+        if (Device.isTv) {
+            // The list and, beside it, what is running now with the way to
+            // re-test everything — the layout the redesign asks for on a
+            // 960 × 540 dp canvas, where one long column wastes the width.
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    content = rows,
+                )
+                ServersRail(
+                    groups = groups,
+                    autoPicks = autoPicks,
+                    isTestRunning = isTestRunning,
+                    onTestAll = testAll,
+                )
+            }
+            return@ScreenScaffold
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = padding,
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+            content = rows,
+        )
+    }
+}
+
+/** What runs now and the way to re-test it, beside the server list (TV). */
+@Composable
+private fun ServersRail(
+    groups: List<GroupData>,
+    autoPicks: Map<String, String>,
+    isTestRunning: Boolean,
+    onTestAll: () -> Unit,
+) {
+    val type = TvMaterialTheme.typography
+    val group = groups.firstOrNull()
+    val current = group?.items?.firstOrNull { it.tag == group.selected }
+    val name = current?.tag ?: group?.selected ?: "—"
+    val country = serverCountry(autoPicks[group?.tag] ?: name)
+    Column(
+        Modifier.width(340.dp).padding(start = 26.dp).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        TvPanel(containerColor = Aurora.GlassFill) {
+            Column(Modifier.padding(24.dp)) {
+                TvText(stringResource(R.string.aurora_now_selected), style = type.labelSmall, color = Aurora.Ink3)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (country != null) {
+                        FlagPlate(country, 48.dp)
+                        Spacer(Modifier.width(16.dp))
+                    }
+                    TvText(
+                        name, style = type.titleMedium, fontWeight = FontWeight.Bold, color = Aurora.Ink,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (current != null) {
+                    Spacer(Modifier.height(12.dp))
+                    DelayPill(current.delay)
+                }
+                Spacer(Modifier.height(18.dp))
+                TvButton(onClick = onTestAll, fillWidth = true, minHeight = 56.dp) {
+                    if (isTestRunning) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    } else {
+                        TvText(stringResource(R.string.action_test_all), style = type.labelMedium)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                TvText(
+                    stringResource(R.string.aurora_test_all_hint),
+                    style = type.labelSmall, color = Aurora.Ink3,
+                )
+            }
+        }
+        TvPanel(containerColor = Aurora.GlassFill) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                TvText(stringResource(R.string.aurora_in_this_key), style = type.labelSmall, color = Aurora.Ink2)
+                Spacer(Modifier.weight(1f))
+                TvText(
+                    pluralStringResource(R.plurals.aurora_servers, groups.sumOf { it.items.size }, groups.sumOf { it.items.size }),
+                    style = type.labelMedium, fontWeight = FontWeight.Bold, color = Aurora.Ink,
+                )
+            }
+        }
+    }
+}
+
+/** The country's flag on a plate of its own: one shape for a row and for the rail. */
+@Composable
+private fun FlagPlate(country: String, size: Dp) {
+    val flag = remember(country) { flagEmoji(country).takeIf(::canDrawEmoji) }
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size / 3.4f)).background(Aurora.GlassFillStrong),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (flag != null) {
+            Text(flag, fontSize = with(LocalDensity.current) { (size * 0.52f).toSp() }, maxLines = 1)
+        } else {
+            TvText(
+                country.take(2).uppercase(),
+                style = TvMaterialTheme.typography.labelSmall, color = Aurora.Ink2,
+            )
+        }
+    }
+}
+
+/** The delay as a pill: the dot's colour says how good it is, the number how much. */
+@Composable
+private fun DelayPill(delay: Int) {
+    val state = LocalStateColors.current
+    val color = when {
+        delay == 0 -> Aurora.Ink3
+        delay < 0 -> state.danger
+        delay < 300 -> state.fast
+        delay < 600 -> state.medium
+        else -> state.slow
+    }
+    val text = when {
+        delay == 0 -> "—"
+        delay < 0 -> "✕"
+        else -> "$delay ${stringResource(R.string.unit_ms)}"
+    }
+    Row(
+        Modifier.clip(RoundedCornerShape(999.dp)).background(Aurora.GlassFillStrong)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(9.dp))
+        TvText(text, style = TvMaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -228,31 +400,54 @@ private fun ServerRow(server: ServerItem, isSelected: Boolean, onFocused: () -> 
         }
     }
     if (tv) {
-        // Compose for TV's list item: no container (the country behind shows
-        // through), the grey plate and the outline in focus.
+        // Aurora Glass: a card per server — the country's flag on a plate, the
+        // name over its protocol, the delay as a pill whose dot carries the
+        // colour. The list sits on the country backdrop, so the card is glass
+        // rather than a solid block.
         val type = TvMaterialTheme.typography
-        TvListItem(
-            selected = isSelected,
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth()
-                .onFocusChanged { if (it.isFocused) onFocused() }
-                .semantics { role = Role.RadioButton },
-            leadingContent = {
+        val country = remember(server.tag) { serverCountry(server.tag) }
+        Box(Modifier.glass(18.dp)) {
+            TvRow(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth()
+                    .onFocusChanged { if (it.isFocused) onFocused() }
+                    .semantics { role = Role.RadioButton },
+                shape = RoundedCornerShape(18.dp),
+            ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (country != null) {
+                    FlagPlate(country, 48.dp)
+                    Spacer(Modifier.width(20.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    TvText(
+                        server.tag, style = type.titleMedium,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) Aurora.Ink else Aurora.Ink2,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (server.type.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        TvText(server.type, style = type.labelSmall, color = Aurora.Ink3)
+                    }
+                }
                 if (isSelected) {
+                    Spacer(Modifier.width(14.dp))
                     TvIcon(
                         Icons.Default.Check, null,
                         tint = LocalStateColors.current.connected, modifier = Modifier.size(22.dp),
                     )
                 }
-            },
-            headlineContent = { TvText(server.tag, style = type.titleSmall) },
-            trailingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TvText(server.type, style = type.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 16.dp))
-                    DelayText(server.delay, 16.sp)
+                Spacer(Modifier.width(18.dp))
+                DelayPill(server.delay)
+                    Spacer(Modifier.width(12.dp))
+                    TvIcon(Icons.Default.ChevronRight, null, tint = Aurora.Ink3, modifier = Modifier.size(22.dp))
                 }
-            },
-        )
+            }
+        }
         return
     }
     ListItem(
@@ -332,7 +527,7 @@ private fun CountryBackdrop(country: String?) {
 }
 
 private val BACKDROP_FLAG = 420.dp
-private const val BACKDROP_ALPHA = 0.22f
+private const val BACKDROP_ALPHA = 0.12f
 
 /** Whether the device's fonts draw [emoji] as one picture (an old TV may lack a flag). */
 private fun canDrawEmoji(emoji: String): Boolean =
@@ -404,4 +599,22 @@ fun getSavedServer(context: Context): String? {
 fun clearSavedServer(context: Context) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         .edit().remove(selectedServerKey()).apply()
+}
+
+/** Servers as the screenshot build shows them: names, protocols and delays a real key would give. */
+private fun demoGroups(): List<GroupData> {
+    val items = listOf(
+        ServerItem("NL2 · Amsterdam Reality", "VLESS · XTLS Vision", 42),
+        ServerItem("DE3 · Frankfurt CDN", "VLESS · WebSocket + TLS", 61),
+        ServerItem("FI1 · Helsinki Hysteria2", "hy2 · for poor links", 78),
+        ServerItem("SE4 · Stockholm WireGuard", "wireguard", 96),
+        ServerItem("FR2 · Paris Trojan", "trojan + gRPC", 124),
+        ServerItem("JP1 · Tokyo Trojan", "trojan + gRPC", 190),
+        ServerItem("SG2 · Singapore Shadowsocks", "SIP002 · outline", 210),
+        ServerItem("US39 · New York vmess", "vmess · ws", -1),
+    )
+    return listOf(
+        GroupData("auto", "urltest", "NL2 · Amsterdam Reality", items),
+        GroupData("Manual", "selector", "FI1 · Helsinki Hysteria2", items),
+    )
 }

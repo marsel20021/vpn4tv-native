@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Border
+import com.vpn4tv.app.ui.theme.Aurora
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
@@ -236,14 +237,17 @@ fun TvRow(
         modifier = modifier,
         enabled = enabled,
         shape = ClickableSurfaceDefaults.shape(shape),
+        // Aurora Glass: a row is a card of its own even when the focus is
+        // elsewhere (the glass shows the lights behind the screen), and the
+        // focus lightens it to the plate.
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.Transparent,
+            containerColor = Aurora.GlassFill,
             contentColor = onSurface,
             focusedContainerColor = plate(),
             focusedContentColor = onSurface,
             pressedContainerColor = plate(),
             pressedContentColor = onSurface,
-            disabledContainerColor = Color.Transparent,
+            disabledContainerColor = Aurora.GlassFill,
             disabledContentColor = onSurface,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = TV_ROW_SCALE),
@@ -281,7 +285,7 @@ fun TvListItem(
         trailingContent = trailingContent,
         shape = ListItemDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ListItemDefaults.colors(
-            containerColor = Color.Transparent,
+            containerColor = Aurora.GlassFill,
             contentColor = onSurface,
             focusedContainerColor = plate(),
             focusedContentColor = onSurface,
