@@ -72,7 +72,7 @@ object TrustTunnelBridge {
         val endpoints = JSONObject(configJson).getJSONArray("endpoints")
         if (endpoints.length() == 0) throw IllegalArgumentException("no TrustTunnel endpoints")
         // One setting for the whole process, read by each client's DNS handler at start.
-        VpnClient.setSystemDnsServers(listOf(SYSTEM_DNS_DEAD_END), null)
+        setSystemDnsServers()
         val verificator = CertificateVerificator()
         try {
             for (i in 0 until endpoints.length()) {
@@ -84,7 +84,10 @@ object TrustTunnelBridge {
                     override fun verifyCertificate(certificate: ByteArray?, rawChain: List<ByteArray?>?): Boolean =
                         verificator.verifyCertificate(certificate, rawChain)
                     override fun onStateChanged(state: Int) {
-                        val now = VpnState.getByCode(state)
+                        // The library's getByCode, written out: a beta built against the AAR
+                        // reconstructed from the release APK has no wrapper for it (R8 inlined
+                        // it there), and the enum gives the same answer for either build.
+                        val now = VpnState.values().firstOrNull { it.code == state }
                         Log.i(TAG, "endpoint $i: $now")
                         if (now == VpnState.CONNECTED) onConnected(port)
                     }
@@ -138,6 +141,29 @@ object TrustTunnelBridge {
 
     private fun tomlString(value: String): String =
         "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+    /**
+     * The library's own system-DNS setter, in the two shapes the AAR can take:
+     * the public wrapper over a list (the real AAR, built from source) or the
+     * access bridge R8 leaves behind when the wrapper is inlined (the AAR
+     * reconstructed from the release APK for a local beta build). Both end in
+     * the same native call; the reflection runs once per start.
+     */
+    private fun setSystemDnsServers() {
+        val cls = VpnClient::class.java
+        val wrapper = runCatching {
+            cls.getMethod("setSystemDnsServers", java.util.List::class.java, java.util.List::class.java)
+        }.getOrNull()
+        if (wrapper != null) {
+            wrapper.invoke(null, listOf(SYSTEM_DNS_DEAD_END), null)
+            return
+        }
+        cls.getMethod(
+            "access\$setSystemDnsServersNative",
+            Array<String>::class.java,
+            Array<String>::class.java,
+        ).invoke(null, arrayOf(SYSTEM_DNS_DEAD_END), null)
+    }
 
     @Synchronized
     fun stop() {

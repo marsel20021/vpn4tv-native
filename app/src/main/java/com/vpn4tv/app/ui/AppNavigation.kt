@@ -48,6 +48,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import com.vpn4tv.app.R
+import com.vpn4tv.app.ui.theme.auroraBackground
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -198,7 +199,13 @@ fun AppNavigation(
                 onConnect()
             },
         )
-        Graph(navController, onConnect, onDisconnect)
+        // Aurora Glass: the lights every TV screen of the redesign sits on
+        // (ui/theme/Aurora.kt). Drawn once behind the graph, because the
+        // screens themselves are transparent: a fade between two of them then
+        // moves the content over one still background.
+        Box(Modifier.fillMaxSize().auroraBackground()) {
+            Graph(navController, onConnect, onDisconnect)
+        }
         return
     }
 

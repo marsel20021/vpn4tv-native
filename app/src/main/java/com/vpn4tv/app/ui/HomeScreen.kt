@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
@@ -14,11 +15,14 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -44,6 +48,8 @@ import com.vpn4tv.app.bg.ServiceError
 import com.vpn4tv.app.constant.Status
 import com.vpn4tv.app.converter.SubscriptionUserInfo
 import com.vpn4tv.app.database.Profile
+import com.vpn4tv.app.ui.theme.Aurora
+import com.vpn4tv.app.ui.theme.AuroraBrush
 import com.vpn4tv.app.ui.theme.LocalStateColors
 import com.vpn4tv.app.ui.theme.TvBusyContainer
 import androidx.tv.material3.Icon as TvIcon
@@ -153,6 +159,35 @@ fun HomeScreen(
         }
     }
     DisposableEffect(Unit) { onDispose { commandClient.disconnect() } }
+
+    // The graph and the two rates of the right column: one sample a second
+    // while the tunnel runs, sixty kept (a minute of history). Read from the
+    // same totals the status handler already fills — nothing new is asked of
+    // the core, and nothing is written to the disk.
+    var samples by remember { mutableStateOf<List<Float>>(emptyList()) }
+    var downSpeed by remember { mutableStateOf(0f) }
+    var upSpeed by remember { mutableStateOf(0f) }
+    LaunchedEffect(status) {
+        if (status != Status.Started) {
+            samples = emptyList()
+            downSpeed = 0f
+            upSpeed = 0f
+            return@LaunchedEffect
+        }
+        var lastUp = sessionUplink
+        var lastDown = sessionDownlink
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            val up = sessionUplink
+            val down = sessionDownlink
+            downSpeed = (down - lastDown).coerceAtLeast(0L).toFloat()
+            upSpeed = (up - lastUp).coerceAtLeast(0L).toFloat()
+            lastUp = up
+            lastDown = down
+            samples = (samples + (downSpeed + upSpeed)).takeLast(60)
+        }
+    }
+    val speeds = SpeedSnapshot(samples, downSpeed, upSpeed)
     RatingOnOpen(working = status == Status.Started && sessionDownlink >= RATING_SESSION_BYTES)
     PaymentMessageOnOpen()
 
@@ -246,13 +281,20 @@ fun HomeScreen(
     if (Device.isTv) {
         TvHome(model, connectAction, onNavigateServers, onNavigateLogs, onNavigateProfiles,
             onNavigateSettings, onNavigateAbout, onAddProfile, onLanImport,
-            onKeyAdded = { reloads++ })
+            onKeyAdded = { reloads++ }, speeds = speeds)
     } else {
         PhoneHome(model, connectAction, onNavigateServers, onAddProfile)
     }
 }
 
 // ---------------------------------------------------------------- TV
+
+/** What the right column says about the running session: the graph's points and the two rates. */
+private class SpeedSnapshot(
+    val samples: List<Float>,
+    val down: Float,
+    val up: Float,
+)
 
 @Composable
 private fun TvHome(
@@ -266,6 +308,7 @@ private fun TvHome(
     onAddProfile: () -> Unit,
     onLanImport: () -> Unit,
     onKeyAdded: () -> Unit,
+    speeds: SpeedSnapshot,
 ) {
     val connectFocus = remember { FocusRequester() }
     // No key: the add-key code in its place.
@@ -284,12 +327,12 @@ private fun TvHome(
     // opened a screen before.
     var keysBefore by remember { mutableStateOf(m.noKeys) }
     // The TV navigation guide: something actionable is in focus from the
-    // start, Connect (without a key, the code to send to the bot), and Back
+    // start, the orb (without a key, the code to send to the bot), and Back
     // lands on the control that opened the screen. Home is ready almost at
     // once now (the subscription refresh runs behind it), and a request made
     // during Home's enter transition is dropped, which left nothing in focus;
     // ask again until it holds, for a few seconds. The server card may be
-    // gone by then (disconnected meanwhile): after a second, Connect instead.
+    // gone by then (disconnected meanwhile): after a second, the orb instead.
     LaunchedEffect(m.ready, m.noKeys) {
         if (!m.ready) return@LaunchedEffect
         if (keysBefore != m.noKeys) {
@@ -313,20 +356,17 @@ private fun TvHome(
     ) {
         BrokenInstallBanner()
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            // The mark: the launcher icon's purple, so a box with several VPN
+            // builds on it shows which one this is.
+            Box(
+                Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(AuroraBrush.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                TvIcon(Icons.Default.VerifiedUser, null, tint = Color.White, modifier = Modifier.size(30.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 18.dp)) {
                 TvText("VPN4TV", style = type.headlineSmall, fontWeight = FontWeight.Bold, color = colors.onBackground)
-                if (m.profile != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TvText(
-                            m.profile.name, style = type.bodyMedium, color = colors.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        RefreshButton(m, size = 36.dp, iconSize = 20.dp)
-                    }
-                    SubscriptionLine(m, 14.sp)
-                }
+                TvText(stringResource(R.string.aurora_caption), style = type.labelSmall, color = Aurora.Ink3)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TvToolbarIcon(Icons.Default.List, stringResource(R.string.nav_servers), openerFocusModifier(0), opener(0, onServers))
@@ -334,6 +374,21 @@ private fun TvHome(
                 TvToolbarIcon(Icons.Default.FolderOpen, stringResource(R.string.nav_profiles), openerFocusModifier(2), opener(2, onProfiles))
                 TvToolbarIcon(Icons.Default.Settings, stringResource(R.string.title_settings), openerFocusModifier(3), opener(3, onSettings))
                 TvToolbarIcon(Icons.Default.Info, stringResource(R.string.title_about), openerFocusModifier(4), opener(4, onAbout))
+            }
+        }
+        val profile = m.profile
+        if (profile != null) {
+            // The key's facts as pills: one row of glass instead of a column of
+            // grey lines, and the refresh control sits where the name does.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GlassPill(profile.name, accent = true, icon = Icons.Default.VpnKey)
+                val term = subscriptionText(m)
+                if (term != null) GlassPill(term, dot = if (m.expired) Aurora.Danger else Aurora.Mint)
+                RefreshButton(m, size = 40.dp, iconSize = 22.dp)
             }
         }
         if (m.noKeys) {
@@ -356,16 +411,69 @@ private fun TvHome(
                 )
             }
         } else {
-            TvHomeCenter(m, onConnectButton, connectFocus, onServers = opener(5, onServers),
-                serverCardModifier = openerFocusModifier(5), onConnectFocused = { focusPlaced = true })
-            TvTextButton(onClick = opener(6, onAddProfile), modifier = openerFocusModifier(6), focusedScale = 1.05f) {
-                TvText(stringResource(if (rememberBuysInPlay()) R.string.link_add_key else R.string.link_add_telegram), style = type.titleSmall)
+            TvHomeCenter(
+                m, onConnectButton, connectFocus,
+                onServers = opener(5, onServers),
+                serverCardModifier = openerFocusModifier(5),
+                onConnectFocused = { focusPlaced = true },
+                speeds = speeds,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TvTextButton(onClick = opener(6, onAddProfile), modifier = openerFocusModifier(6), focusedScale = 1.05f) {
+                    TvText(
+                        stringResource(if (rememberBuysInPlay()) R.string.link_add_key else R.string.link_add_telegram),
+                        style = type.titleSmall,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                // The keys, named where they act: what a beta's new layout needs most.
+                TvHintBar(
+                    listOf(
+                        "OK" to orbLabel(m),
+                        "←" to stringResource(R.string.nav_servers),
+                        "≡" to stringResource(R.string.title_settings),
+                    ),
+                )
             }
         }
     }
 }
 
-/** TV Home with a key: the status, Connect, the server and the session's traffic. */
+/** The orb's colour: mint while it runs, amber while it settles, violet at rest. */
+private fun orbState(m: HomeModel): OrbState = when {
+    m.status == Status.Started -> OrbState.Connected
+    !m.ready || m.status == Status.Starting || m.status == Status.Stopping -> OrbState.Busy
+    else -> OrbState.Idle
+}
+
+/** The orb's action word: the same strings the old button carried, so nothing is renamed for TalkBack. */
+@Composable
+private fun orbLabel(m: HomeModel): String = when {
+    !m.ready -> stringResource(R.string.status_loading)
+    m.status == Status.Started -> stringResource(R.string.action_disconnect)
+    m.status == Status.Starting -> stringResource(R.string.status_connecting)
+    m.status == Status.Stopping -> stringResource(R.string.status_disconnecting)
+    else -> stringResource(R.string.action_connect)
+}
+
+/** The small line inside the orb: what it runs on at the moment, or that the key has run out. */
+@Composable
+private fun orbHint(m: HomeModel): String? {
+    val ms = stringResource(R.string.unit_ms)
+    return when {
+        m.expired -> stringResource(R.string.subscription_expired)
+        m.status != Status.Started || m.activeServer.isNullOrEmpty() -> null
+        m.activeDelay > 0 -> "${m.activeDelay} $ms · ${m.activeServer}"
+        else -> m.activeServer
+    }
+}
+
+/**
+ * TV Home with a key: the orb and its state in the left half, the facts of the
+ * session in the right one. Centred while it fits; with the largest font, the
+ * error's details or the proxy card open it scrolls, and the remote's focus
+ * brings the controls into view instead of the bottom being cut off.
+ */
 @Composable
 private fun ColumnScope.TvHomeCenter(
     m: HomeModel,
@@ -374,38 +482,98 @@ private fun ColumnScope.TvHomeCenter(
     onServers: () -> Unit,
     serverCardModifier: Modifier,
     onConnectFocused: () -> Unit,
+    speeds: SpeedSnapshot,
 ) {
-    // Centred while it fits; at the largest font with the proxy card and the
-    // error's details open it scrolls, and the remote's focus brings the
-    // controls into view, instead of the bottom being cut off.
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // The room this row got: the orb's size is a share of it (see below).
+        val room = maxHeight
+        Row(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = room),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // A picture-in-picture window (a video kept playing while the
-            // server is changed) is placed off the status and Connect
-            // (Android 13+: keep-clear areas).
-            StatusText(m, 32.sp, Modifier.preferKeepClear())
-            ErrorLine(m, 14.sp)
-            Spacer(Modifier.height(32.dp))
-            // At least 300 × 80, larger with a large font (the TV
-            // accessibility guide: components still fit at larger text scales).
-            ConnectButton(
-                m, onConnectButton,
-                Modifier.preferKeepClear()
-                    .focusRequester(connectFocus)
-                    .onFocusChanged { if (it.hasFocus) onConnectFocused() },
-                24.sp,
-            )
-            Spacer(Modifier.height(32.dp))
-            ProxyModeCard(m)
-            ServerCard(m, onServers, 18.sp, serverCardModifier)
-            SessionLine(m, 16.sp)
+            Column(
+                Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                AuroraOrb(
+                    state = orbState(m),
+                    label = orbLabel(m),
+                    hint = orbHint(m),
+                    onClick = onConnectButton,
+                    // A 1080p box draws on a 960 × 540 dp canvas: the orb takes a
+                    // share of the room this row was given, not a fixed size.
+                    diameter = (room * 0.44f).coerceIn(140.dp, 260.dp),
+                    modifier = Modifier.preferKeepClear().focusRequester(connectFocus),
+                    onFocused = onConnectFocused,
+                )
+                StatusText(m, 24.sp)
+                ErrorLine(m, 14.sp)
+            }
+            Column(
+                Modifier.width(380.dp).padding(start = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                ServerCard(m, onServers, 18.sp, serverCardModifier)
+                TrafficCard(m, speeds)
+                ProxyModeCard(m)
+            }
         }
     }
 }
+
+/**
+ * The live numbers: the two rates, the graph of the last minute and what the
+ * session has spent. Drawn even at rest (zeros): the column keeps its shape
+ * and the eye does not have to look for where the numbers will appear.
+ */
+@Composable
+private fun TrafficCard(m: HomeModel, speeds: SpeedSnapshot) {
+    val type = TvMaterialTheme.typography
+    TvPanel(containerColor = Aurora.GlassFill) {
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+            TvText(stringResource(R.string.aurora_speed_now), style = type.labelSmall, color = Aurora.Ink3)
+            Spacer(Modifier.height(12.dp))
+            Row {
+                SpeedMetric(Aurora.MintText, "↓", megabits(speeds.down))
+                Spacer(Modifier.width(30.dp))
+                SpeedMetric(Color(0xFFA9C7FF), "↑", megabits(speeds.up))
+            }
+            if (speeds.samples.size > 1) {
+                Spacer(Modifier.height(12.dp))
+                Sparkline(speeds.samples, Aurora.Mint, chartHeight = 62.dp)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TvText(stringResource(R.string.session_traffic), style = type.labelSmall, color = Aurora.Ink2)
+                Spacer(Modifier.weight(1f))
+                TvText(
+                    formatBytesLocalized(m.sessionBytes),
+                    style = type.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Aurora.Ink,
+                )
+            }
+        }
+    }
+}
+
+/** One rate: the arrow, the number, the unit. */
+@Composable
+private fun SpeedMetric(color: Color, arrow: String, value: String) {
+    val type = TvMaterialTheme.typography
+    Row(verticalAlignment = Alignment.Bottom) {
+        TvText(arrow, style = type.titleLarge, color = color)
+        Spacer(Modifier.width(8.dp))
+        TvText(value, style = type.headlineMedium, fontWeight = FontWeight.Bold, color = color)
+        Spacer(Modifier.width(6.dp))
+        TvText(stringResource(R.string.aurora_mbit), style = type.labelSmall, color = Aurora.Ink3)
+    }
+}
+
+/** Bytes a second as megabits a second, one decimal: the number a speed test shows. */
+private fun megabits(bytesPerSecond: Float): String =
+    String.format(java.util.Locale.getDefault(), "%.1f", bytesPerSecond * 8f / 1_000_000f)
 
 /** A TV toolbar icon: 48 dp, the shared focus mark, its name for TalkBack. */
 @Composable

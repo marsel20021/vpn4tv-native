@@ -2,8 +2,9 @@
     <color name="seed">#d81b60</color>
     <!-- The purple of the app icon's background (mipmap ic_launcher_background, the TV banner). -->
     <color name="brand">#6A3DE8</color>
-    <!-- The TV's window before the first frame (values-television): TvTheme's background. -->
-    <color name="tv_window_background">#0E0E0E</color>
+    <!-- The TV's window before the first frame (values-television): Aurora's base.
+         The screens' own lights are drawn over it (ui/theme/Aurora.kt). -->
+    <color name="tv_window_background">#05050A</color>
     <color name="surface_80">#CC1C1B1F</color>
 
     <!-- Launcher shortcut icons: Google's light circle behind a glyph in the brand purple. -->

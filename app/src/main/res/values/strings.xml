@@ -337,4 +337,10 @@
     <string name="title_buy_or_add_key">Buy or add a key</string>
     <string name="play_change_plan_hint">You already have a subscription. The plan you choose replaces it; the time left is credited.</string>
     <string name="play_already_owned">This plan is already on your Google account.</string>
+    <!-- Aurora Glass: the redesign's own words (the header caption, the speed card). -->
+    <string name="aurora_caption">Aurora beta · sing-box core</string>
+    <!-- Aurora Glass: the redesign's own words (the header caption, the speed card). -->
+    <string name="aurora_speed_now">Speed now</string>
+    <!-- Aurora Glass: the redesign's own words (the header caption, the speed card). -->
+    <string name="aurora_mbit">Mbit/s</string>
 </resources>

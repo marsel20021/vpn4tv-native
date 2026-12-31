@@ -19,35 +19,40 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.vpn4tv.app.ui.Device
 
-// Material3 dark scheme with purple seed matching VPN4TV logo
+// Material3 dark scheme with purple seed matching VPN4TV logo.
+// Aurora Glass (the redesign): the base is nearly black and the containers are
+// glass, because the TV screens draw the lights of ui/theme/Aurora.kt behind
+// themselves and the cards have to let them through.
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFB39DFF),
-    onPrimary = Color(0xFF2A0080),
+    onPrimary = Color(0xFF160A33),
     primaryContainer = Color(0xFF5C3BBF),
     onPrimaryContainer = Color(0xFFE8DEFF),
 
-    background = Color(0xFF0E0E0E),
-    onBackground = Color(0xFFE1E1E1),
-    surface = Color(0xFF1A1A1A),
-    onSurface = Color(0xFFE1E1E1),
-    surfaceVariant = Color(0xFF252525),
-    onSurfaceVariant = Color(0xFFBBBBBB),
-    surfaceContainer = Color(0xFF1E1E1E),
-    surfaceContainerHigh = Color(0xFF252525),
-    surfaceContainerHighest = Color(0xFF2E2E2E),
+    background = Aurora.Bg0,
+    onBackground = Aurora.Ink,
+    surface = Color(0xF20A0912),
+    onSurface = Aurora.Ink,
+    surfaceVariant = Aurora.Plate,
+    onSurfaceVariant = Aurora.Ink2,
+    surfaceContainer = Color(0x1AFFFFFF),
+    surfaceContainerHigh = Aurora.Plate,
+    surfaceContainerHighest = Color(0x24FFFFFF),
+    surfaceContainerLow = Color(0x14FFFFFF),
+    surfaceContainerLowest = Color(0x0FFFFFFF),
 
     secondary = Color(0xFF9FA8DA),
-    secondaryContainer = Color(0xFF2E3556),
+    secondaryContainer = Color(0x332E3556),
     onSecondaryContainer = Color(0xFFDDE0FF),
 
-    tertiary = Color(0xFFCE93D8),
-    tertiaryContainer = Color(0xFF3D2844),
+    tertiary = Aurora.Magenta,
+    tertiaryContainer = Color(0x3D3D2844),
 
     error = Color(0xFFEF5350),
     onError = Color.White,
 
-    outline = Color(0xFF8A8A8A),
-    outlineVariant = Color(0xFF3A3A3A),
+    outline = Aurora.Ink3,
+    outlineVariant = Aurora.GlassLine,
 )
 
 // The same purple seed for a light system theme on phones without dynamic color.
@@ -75,12 +80,12 @@ data class StateColors(
 )
 
 private val DarkStateColors = StateColors(
-    connected = Color(0xFF5BD47A),
-    busy = Color(0xFFFFD54F),
-    fast = Color(0xFF5BD47A),
-    medium = Color(0xFFFFD54F),
-    slow = Color(0xFFFF8A50),
-    danger = Color(0xFFFF6E6A),
+    connected = Aurora.Mint,
+    busy = Aurora.Amber,
+    fast = Aurora.Mint,
+    medium = Aurora.Amber,
+    slow = Aurora.Magenta,
+    danger = Aurora.Danger,
 )
 
 private val LightStateColors = StateColors(
@@ -113,7 +118,10 @@ fun VPN4TVTheme(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(LocalStateColors provides if (dark) DarkStateColors else LightStateColors) {
         MaterialTheme(colorScheme = scheme) {
-            Surface(color = MaterialTheme.colorScheme.background) {
+            // TV: no backdrop of its own — the screens draw the aurora
+            // (ui/theme/Aurora.kt) behind themselves, and the glass cards have
+            // to show it. Phone: as before, the scheme's background.
+            Surface(color = if (Device.isTv) Color.Transparent else MaterialTheme.colorScheme.background) {
                 if (Device.isTv) TvMaterialTheme(content) else content()
             }
         }

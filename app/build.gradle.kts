@@ -25,6 +25,24 @@ fun getProps(propName: String): String {
     return ""
 }
 
+/**
+ * Aurora Glass (the redesign) is built as its own app — `-Pbeta` — so a box can
+ * hold the Play build and this one side by side and compare them: its own
+ * application id (its own data, its own key registration) and its own keystore,
+ * because two builds signed with different keys cannot replace each other.
+ * Without the flag every line of this script behaves exactly as before.
+ */
+val beta = (findProperty("beta") as String?)?.toBoolean() ?: false
+
+/**
+ * A screenshots-only build: no native libraries at all (`-PuiOnly`). The only
+ * emulator that can run here is x86_64 and the core is arm-only; its ARM
+ * translation dies with SIGILL inside libbox, so the screens cannot be seen.
+ * With the libraries left out the app takes its own "broken install" path and
+ * renders — which is all a layout check needs. Never shipped anywhere.
+ */
+val uiOnly = (findProperty("uiOnly") as String?)?.toBoolean() ?: false
+
 android {
     // JVM unit tests: android.jar is stubs only, so calls like android.util.Log
     // return defaults instead of throwing; org.json comes from the real library.
@@ -46,6 +64,12 @@ android {
 
     defaultConfig {
         applicationId = "com.vpn4tv.hiddify"
+        if (beta) {
+            // .aurora: the beta and the Play build install (and open) side by side.
+            applicationIdSuffix = ".aurora"
+            versionNameSuffix = "-aurora"
+            resValue("string", "app_name", "VPN4TV Aurora")
+        }
         minSdk = 23
         // Raising it to 37 (Android 17) needs, first: the ACCESS_LOCAL_NETWORK
         // runtime permission for the LAN import server and for the core's own
@@ -71,7 +95,9 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("geo.jks")
+            // KEYSTORE_FILE in local.properties lets a local build sign with its
+            // own key (the beta does: the Play key is not in the repository).
+            storeFile = file(getProps("KEYSTORE_FILE").ifEmpty { "geo.jks" })
             storePassword = getProps("KEYSTORE_PASS")
             keyAlias = getProps("ALIAS_NAME")
             keyPassword = getProps("ALIAS_PASS")
@@ -131,6 +157,9 @@ android {
         aidl = true
         compose = true
         buildConfig = true
+        // The beta renames the app in the launcher (see `beta` above), so that a
+        // box with both builds on it can tell which one it is about to open.
+        resValues = true
     }
 
     externalNativeBuild {
@@ -143,6 +172,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // See `uiOnly` above: a build to look at, not to run a tunnel with.
+            if (uiOnly) excludes += listOf("lib/**")
         }
     }
 
